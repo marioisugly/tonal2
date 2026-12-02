@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0e14">
+<title>TONAL — Morse Frequency Chat</title>
+<style>
+  :root{
+    --bg:#0a0e14; --panel:#111820; --panel2:#0d141c; --line:#1e2b38;
+    --txt:#dbe6f0; --dim:#6b8299; --mint:#2ee6a8; --amber:#ffb020; --red:#ff5d5d;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--txt);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    display:flex; flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  button{font-family:inherit; cursor:pointer; border:none; border-radius:10px}
+  input,select{font-family:inherit}
+
+  header{
+    display:flex; align-items:center; gap:10px; padding:12px 16px;
+    border-bottom:1px solid var(--line); background:var(--panel2); flex:none;
+  }
+  .logo{font-size:18px; font-weight:700; letter-spacing:.22em; color:var(--mint)}
+  .logo span{color:var(--dim); letter-spacing:0}
+  .status{margin-left:auto; display:flex; align-items:center; gap:7px; font-size:11px; color:var(--dim)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 8px currentColor}
+  .dot.on{background:var(--mint)} .dot.demo{background:var(--amber)}
+
+  .tuner{padding:14px 16px; border-bottom:1px solid var(--line); background:var(--panel); flex:none}
+  .tuner-row{display:flex; align-items:center; gap:10px}
+  .freq-wrap{display:flex; align-items:baseline; gap:6px}
+  .freq-wrap small{color:var(--dim); font-size:11px; letter-spacing:.15em}
+  #freq{
+    width:112px; background:#070b10; border:1px solid var(--line); color:var(--mint);
+    font-size:26px; font-weight:700; padding:6px 10px; border-radius:10px; text-align:right;
+    outline:none; -moz-appearance:textfield;
+  }
+  #freq::-webkit-outer-spin-button,#freq::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  #freq:focus{border-color:var(--mint); box-shadow:0 0 0 3px rgba(46,230,168,.12)}
+  .step{width:38px;height:38px;background:#16212c;color:var(--txt);font-size:18px;line-height:1}
+  .step:active{background:var(--mint); color:#04140e}
+  .tune-btn{
+    margin-left:auto; padding:10px 16px; background:var(--mint); color:#04140e;
+    font-weight:700; font-size:12px; letter-spacing:.08em;
+  }
+  .tune-btn.connected{background:#16212c; color:var(--mint); box-shadow:inset 0 0 0 1px var(--mint)}
+
+  #slider{width:100%; margin-top:12px; accent-color:var(--mint); height:22px}
+
+  .meta{display:flex; gap:16px; margin-top:8px; font-size:11px; color:var(--dim); flex-wrap:wrap}
+  .meta b{color:var(--txt); font-weight:600}
+  .meta .warn{color:var(--red)}
+
+  .invite{
+    display:flex; gap:6px; margin-top:12px; align-items:center;
+    background:#070b10; border:1px dashed var(--line); border-radius:10px; padding:7px 8px;
+  }
+  .invite code{flex:1; font-size:11px; color:var(--amber); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .invite button{background:#16212c; color:var(--txt); padding:7px 10px; font-size:10px; letter-spacing:.08em}
+
+  #log{
+    flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:9px;
+    -webkit-overflow-scrolling:touch; min-height:80px;
+  }
+  .msg{max-width:88%; animation:in .18s ease-out}
+  @keyframes in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+  .msg .who{font-size:10px; color:var(--dim); letter-spacing:.1em; margin-bottom:3px}
+  .msg .bubble{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:9px 12px; font-size:14px; word-break:break-word;
+  }
+  .msg .code{font-size:11px; color:var(--amber); letter-spacing:.12em; margin-top:5px; word-break:break-all; opacity:.75}
+  .msg.me{align-self:flex-end}
+  .msg.me .bubble{background:#0e2b22; border-color:#1c5140}
+  .msg.me .who{text-align:right}
+  .sys{font-size:11px; color:var(--dim); text-align:center; letter-spacing:.06em; padding:4px 0}
+  .sys.warn{color:var(--amber)}
+
+  .composer{
+    flex:none; border-top:1px solid var(--line); background:var(--panel2);
+    padding:10px 16px 14px;
+  }
+  .preview{
+    display:flex; align-items:center; gap:10px; min-height:44px; margin-bottom:10px;
+    background:#070b10; border:1px solid var(--line); border-radius:10px; padding:6px 8px 6px 12px;
+  }
+  .preview .pending{color:var(--amber); font-size:16px; letter-spacing:.2em; min-width:52px}
+  .preview .decoded{flex:1; font-size:15px; word-break:break-word}
+  .preview .decoded .ph{color:#33465a}
+  .preview .chart-open{
+    flex:0 0 36px; height:36px; background:#16212c; color:var(--mint);
+    font-size:15px; border-radius:8px;
+  }
+
+  .keys{display:flex; gap:8px; align-items:stretch}
+  .key{
+    flex:1; min-height:62px; background:#16212c; color:var(--txt);
+    font-size:26px; font-weight:700; display:flex; align-items:center; justify-content:center;
+    user-select:none;
+  }
+  .key:active,.key.hit{background:var(--mint); color:#04140e}
+  .key.side{flex:0 0 58px; font-size:13px; color:var(--dim)}
+  .key.send{flex:0 0 74px; background:var(--mint); color:#04140e; font-size:12px; font-weight:700}
+  .key.send:disabled{background:#16212c; color:#33465a}
+  .key.space{flex:0 0 58px; font-size:10px}
+  .hint{text-align:center; font-size:10px; color:#33465a; margin-top:9px}
+
+  .backdrop{
+    position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:79;
+    opacity:0; pointer-events:none; transition:opacity .22s;
+  }
+  .backdrop.open{opacity:1; pointer-events:auto}
+
+  .sheet{
+    position:fixed; left:0; right:0; bottom:0; z-index:80;
+    background:var(--panel2); border-top:1px solid var(--line);
+    border-radius:16px 16px 0 0; display:flex; flex-direction:column;
+    max-height:72vh; transform:translateY(102%);
+    transition:transform .24s cubic-bezier(.4,0,.2,1);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .sheet.open{transform:translateY(0)}
+  .sheet-head{display:flex; align-items:center; gap:8px; padding:10px 12px;
+    border-bottom:1px solid var(--line); flex:none}
+  .tabs{display:flex; gap:5px}
+  .tab{background:#16212c; color:var(--dim); padding:7px 12px; font-size:11px; letter-spacing:.1em; border-radius:8px}
+  .tab.active{background:var(--mint); color:#04140e; font-weight:700}
+  .mode-btn{margin-left:auto; background:#16212c; color:var(--amber); padding:7px 11px; font-size:10px; letter-spacing:.1em; border-radius:8px}
+  .mode-btn.play{background:var(--amber); color:#1a1200; font-weight:700}
+  .x{background:#16212c; color:var(--txt); width:34px; height:32px; font-size:14px; border-radius:8px}
+  .sheet-body{
+    overflow-y:auto; -webkit-overflow-scrolling:touch;
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(74px,1fr));
+    gap:7px; padding:12px 12px 20px;
+  }
+  .cell{
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:9px 4px; min-height:56px; color:var(--txt);
+  }
+  .cell b{font-size:17px; font-weight:700; line-height:1}
+  .cell i{font-style:normal; font-size:11px; color:var(--amber); letter-spacing:.14em}
+  .cell:active,.cell.hit{background:var(--mint); color:#04140e; border-color:var(--mint)}
+  .cell:active i,.cell.hit i{color:#0a3b2c}
+
+  .toast{
+    position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom));
+    transform:translate(-50%,20px); background:var(--mint); color:#04140e;
+    padding:10px 20px; border-radius:999px; font-size:12px; font-weight:700;
+    opacity:0; pointer-events:none; transition:.22s; z-index:99;
+    max-width:90vw; text-align:center;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0)}
+
+  #err{
+    position:fixed; top:0; left:0; right:0; background:var(--red); color:#fff;
+    padding:10px 14px; font-size:11px; z-index:999; display:none;
+    white-space:pre-wrap; word-break:break-word;
+  }
+</style>
+</head>
+<body>
+
+<div id="err"></div>
+
+<header>
+  <div class="logo">TONAL<span>·morse</span></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusTxt">offline</span></div>
+</header>
+
+<section class="tuner">
+  <div class="tuner-row">
+    <button type="button" class="step" id="minus">-</button>
+    <div class="freq-wrap">
+      <small>FREQ</small>
+      <input id="freq" type="number" min="1" max="20000" value="2000" inputmode="numeric">
+    </div>
+    <button type="button" class="step" id="plus">+</button>
+    <button type="button" class="tune-btn" id="tune">TUNE IN</button>
+  </div>
+  <input id="slider" type="range" min="1" max="20000" value="2000">
+  <div class="meta">
+    <div>ROOM <b id="roomCount">— / 2,000</b></div>
+    <div>YOU <b id="callSign">—</b></div>
+    <div>MODE <b id="modeTxt">idle</b></div>
+  </div>
+  <div class="invite">
+    <code id="inviteLink">tune in to generate a link</code>
+    <button type="button" id="copyBtn">COPY</button>
+    <button type="button" id="shareBtn">SHARE</button>
+  </div>
+</section>
+
+<main id="log"></main>
+
+<section class="composer">
+  <div class="preview">
+    <div class="pending" id="pending"></div>
+    <div class="decoded" id="decoded"><span class="ph">tap · and – to key a message</span></div>
+    <button type="button" class="chart-open" id="openChart">?</button>
+  </div>
+  <div class="keys">
+    <button type="button" class="key" data-key=".">·</button>
+    <button type="button" class="key space" id="spaceBtn">SPACE</button>
+    <button type="button" class="key" data-key="-">–</button>
+    <button type="button" class="key side" id="clearBtn">CLR</button>
+    <button type="button" class="key send" id="sendBtn" disabled>SEND</button>
+  </div>
+  <div class="hint">keys: <b>.</b> dot · <b>-</b> dash · <b>space</b> letter gap · <b>enter</b> send</div>
+</section>
+
+<div class="backdrop" id="backdrop"></div>
+<section class="sheet" id="sheet" aria-hidden="true">
+  <div class="sheet-head">
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="abc">ABC</button>
+      <button type="button" class="tab" data-tab="num">123</button>
+      <button type="button" class="tab" data-tab="sym">#?!</button>
+    </div>
+    <button type="button" class="mode-btn" id="chartMode">INSERT</button>
+    <button type="button" class="x" id="sheetClose">?</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+window.addEventListener('error', function(e){
+  var el = document.getElementById('err');
+  if(!el) return;
+  el.style.display = 'block';
+  el.textContent = '? JS ERROR: ' + (e.message || (e.error && e.error.message) || 'unknown');
+});
+
+function lsGet(k, d){ try { return localStorage.getItem(k) || d; } catch(e){ return d; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+
+var MORSE = {
+  A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',
+  K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',
+  U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',
+  '0':'-----','1':'.----','2':'..---','3':'...--','4':'....-',
+  '5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',
+  '.':'.-.-.-',',':'--..--','?':'..--..',"'":'.----.','!':'-.-.--','/':'-..-.',
+  '(':'-.--.',')':'-.--.-','&':'.-...',':':'---...',';':'-.-.-.','=':'-...-',
+  '+':'.-.-.','-':'-....-','_':'..--.-','"':'.-..-.','$':'...-..-','@':'.--.-.'
+};
+var REV = {};
+for (var k in MORSE) { REV[MORSE[k]] = k; }
+
+var MAX_ROOM = 2000, MIN_FREQ = 1, MAX_FREQ = 20000;
+var LETTER_GAP = 950, DASH_MS = 180, DOT_MS = 60, WS_TIMEOUT = 2500;
+
+function $(id){ return document.getElementById(id); }
+var freqEl=$('freq'), sliderEl=$('slider'), logEl=$('log'),
+    pendingEl=$('pending'), decodedEl=$('decoded'), sendBtn=$('sendBtn'),
+    dotEl=$('dot'), statusTxt=$('statusTxt'), roomCountEl=$('roomCount'),
+    callSignEl=$('callSign'), modeTxt=$('modeTxt'), inviteLinkEl=$('inviteLink'),
+    toastEl=$('toast'), tuneBtn=$('tune'),
+    sheet=$('sheet'), backdrop=$('backdrop'), sheetBody=$('sheetBody'),
+    chartModeBtn=$('chartMode');
+
+var freq = 2000, connected = false, usingDemo = false, connGen = 0;
+var morseBuf = '', textBuf = '', gapTimer = null, socket = null, demoCh = null;
+var demoLSKey = null, actx = null, chartMode = 'insert', activeTab = 'abc';
+
+var callSign = 'OP-' + Math.random().toString(36).slice(2,6).toUpperCase();
+callSignEl.textContent = callSign;
+
+function beep(ms){
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if(actx.state === 'suspended') actx.resume();
+    var t = actx.currentTime;
+    var osc = actx.createOscillator(), g = actx.createGain();
+    osc.type = 'sine'; osc.frequency.value = 620;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.20, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ms/1000);
+    osc.connect(g); g.connect(actx.destination);
+    osc.start(t); osc.stop(t + ms/1000 + 0.03);
+  }catch(e){}
+}
+function playMorse(code){
+  if(!code) return;
+  var u = 72, syms = code.split(''), i = 0;
+  (function step(){
+    if(i >= syms.length) return;
+    var s = syms[i++], dur = (s === '.') ? u : u*3;
+    beep(dur);
+    if(i < syms.length) setTimeout(step, dur + u);
+  })();
+}
+
+function freqFromURL(){
+  var p = location.pathname;
+  var m = p.match(/\/f[=/](\d{1,5})\/?$/i); if(m) return +m[1];
+  m = p.match(/^\/(\d{1,5})\/?$/); if(m) return +m[1];
+  var q = new URLSearchParams(location.search);
+  if(q.get('f')) return +q.get('f');
+  m = location.hash.replace(/^#/,'').match(/^f?=?(\d{1,5})$/i);
+  if(m) return +m[1];
+  return null;
+}
+function inviteURL(f){
+  if(location.protocol === 'file:') return '/#f=' + f;
+  return location.origin + '/#f=' + f;
+}
+function updateInvite(){ inviteLinkEl.textContent = inviteURL(clampFreq(freqEl.value)); }
+function applyURL(f){
+  try { history.replaceState(null, '', location.pathname + '#f=' + f); } catch(e){}
+}
+
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ toastEl.classList.remove('show'); }, 1700);
+}
+function setStatus(kind, label){
+  dotEl.className = 'dot' + (kind==='live' ? ' on' : kind==='demo' ? ' demo' : '');
+  statusTxt.textContent = label;
+  modeTxt.textContent = label;
+}
+function addSystem(text, warn){
+  var d = document.createElement('div');
+  d.className = 'sys' + (warn ? ' warn' : '');
+  d.textContent = text;
+  logEl.appendChild(d);
+  scrollLog();
+}
+function addMessage(m){
+  var wrap = document.createElement('div');
+  wrap.className = 'msg' + (m.me ? ' me' : '');
+  var who = document.createElement('div');
+  who.className = 'who';
+  who.textContent = m.me ? 'YOU' : m.name;
+  var bub = document.createElement('div');
+  bub.className = 'bubble';
+  bub.textContent = m.text || '(unreadable)';
+  if(m.code){
+    var c = document.createElement('div');
+    c.className = 'code';
+    c.textContent = m.code;
+    bub.appendChild(c);
+  }
+  wrap.appendChild(who); wrap.appendChild(bub);
+  logEl.appendChild(wrap);
+  scrollLog();
+}
+function scrollLog(){ logEl.scrollTop = logEl.scrollHeight; }
+function clampFreq(n){
+  n = Math.round(Number(n));
+  if(!isFinite(n)) n = MIN_FREQ;
+  return Math.max(MIN_FREQ, Math.min(MAX_FREQ, n));
+}
+
+function commitLetter(){
+  clearTimeout(gapTimer);
+  if(!morseBuf) return;
+  var ch = REV[morseBuf];
+  textBuf += (ch !== undefined ? ch : '?');
+  morseBuf = '';
+  renderPreview();
+}
+function keyPress(symbol){
+  morseBuf += symbol;
+  beep(symbol === '.' ? DOT_MS : DASH_MS);
+  renderPreview();
+  clearTimeout(gapTimer);
+  gapTimer = setTimeout(commitLetter, LETTER_GAP);
+}
+function renderPreview(){
+  pendingEl.textContent = morseBuf;
+  if(!textBuf && !morseBuf){
+    decodedEl.innerHTML = '<span class="ph">tap · and – to key a message</span>';
+    sendBtn.disabled = true;
+    return;
+  }
+  decodedEl.textContent = textBuf;
+  sendBtn.disabled = !textBuf.trim();
+}
+function clearComposer(){
+  morseBuf = ''; textBuf = '';
+  clearTimeout(gapTimer);
+  renderPreview();
+}
+
+var CHART = {
+  abc: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
+  num: '0123456789'.split(''),
+  sym: ['.',',','?',"'",'!','/','(',')','&',':',';','=','+','-','_','"','$','@']
+};
+function renderChart(){
+  sheetBody.innerHTML = '';
+  CHART[activeTab].forEach(function(ch){
+    var code = MORSE[ch] || '';
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cell';
+    var big = document.createElement('b'); big.textContent = ch;
+    var small = document.createElement('i'); small.textContent = code || '—';
+    b.appendChild(big); b.appendChild(small);
+    b.addEventListener('click', function(){ onCell(ch, code, b); });
+    sheetBody.appendChild(b);
+  });
+}
+function onCell(ch, code, btn){
+  if(chartMode === 'play'){
+    btn.classList.add('hit');
+    setTimeout(function(){ btn.classList.remove('hit'); }, 260);
+    playMorse(code);
+    return;
+  }
+  commitLetter();
+  textBuf += ch;
+  beep(35);
+  renderPreview();
+  btn.classList.add('hit');
+  setTimeout(function(){ btn.classList.remove('hit'); }, 130);
+}
+function openSheet(){ sheet.classList.add('open'); backdrop.classList.add('open'); renderChart(); }
+function closeSheet(){ sheet.classList.remove('open'); backdrop.classList.remove('open'); }
+
+function wsURL(){
+  var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return proto + '//' + location.host;
+}
+function connect(){
+  disconnect();
+  clearComposer();
+  logEl.innerHTML = '';
+  roomCountEl.textContent = '— / 2,000';
+  setStatus('', 'connecting…');
+
+  connGen++;
+  var myGen = connGen;
+  usingDemo = false;
+
+  if(location.protocol === 'file:'){ startDemo(myGen); return; }
+
+  var opened = false;
+  try { socket = new WebSocket(wsURL()); }
+  catch(e){ startDemo(myGen); return; }
+
+  var fallback = setTimeout(function(){
+    if(myGen !== connGen) return;
+    if(!opened){ try{ socket.close(); }catch(e){} startDemo(myGen); }
+  }, WS_TIMEOUT);
+
+  socket.onopen = function(){
+    if(myGen !== connGen) return;
+    opened = true; clearTimeout(fallback);
+    socket.send(JSON.stringify({ t:'join', f:freq, n:callSign }));
+  };
+  socket.onmessage = function(ev){
+    if(myGen !== connGen) return;
+    var d; try { d = JSON.parse(ev.data); } catch(e){ return; }
+    if(d.t === 'joined'){
+      connected = true;
+      setStatus('live', 'live · ws');
+      roomCountEl.textContent = d.count.toLocaleString() + ' / 2,000';
+      addSystem('tuned to ' + freq + ' · room ' + d.count + '/2000');
+    } else if(d.t === 'presence'){
+      roomCountEl.textContent = d.count.toLocaleString() + ' / 2,000';
+      roomCountEl.classList.toggle('warn', d.count >= MAX_ROOM);
+    } else if(d.t === 'msg'){
+      addMessage({ name:d.n, text:d.text, code:d.m });
+    } else if(d.t === 'error'){
+      addSystem('? ' + d.msg, true);
+      setStatus('', 'error');
+      connected = false;
+    }
+  };
+  socket.onclose = function(){
+    if(myGen !== connGen || usingDemo) return;
+    clearTimeout(fallback);
+    if(connected) addSystem('disconnected');
+    connected = false;
+    setStatus('', 'offline');
+  };
+  socket.onerror = function(){
+    if(myGen !== connGen) return;
+    if(!opened){ clearTimeout(fallback); startDemo(myGen); }
+  };
+}
+function disconnect(){
+  connGen++;
+  if(socket){ try{ socket.onclose = null; socket.close(); }catch(e){} socket = null; }
+  if(demoCh){ try{ demoCh.close(); }catch(e){} demoCh = null; }
+  if(demoLSKey){
+    window.removeEventListener('storage', demoLSKey);
+    demoLSKey = null;
+  }
+  connected = false; usingDemo = false;
+}
+function startDemo(myGen){
+  if(myGen !== undefined && myGen !== connGen) return;
+  if(usingDemo) return;
+  usingDemo = true;
+  connected = 'demo';
+  setStatus('demo', 'demo · local');
+
+  var anyChannel = false;
+  if(typeof BroadcastChannel !== 'undefined'){
+    try {
+      demoCh = new BroadcastChannel('tonal-' + freq);
+      demoCh.onmessage = function(ev){
+        var d = ev.data;
+        if(d && d.type === 'msg') addMessage({ name:d.n, text:d.text, code:d.m });
+      };
+      anyChannel = true;
+    } catch(e){ demoCh = null; }
+  }
+  try {
+    demoLSKey = function(ev){
+      if(ev.key !== 'tonal-msg-' + freq || !ev.newValue) return;
+      try {
+        var d = JSON.parse(ev.newValue);
+        if(d && d.type === 'msg') addMessage({ name:d.n, text:d.text, code:d.m });
+      } catch(e){}
+    };
+    window.addEventListener('storage', demoLSKey);
+    anyChannel = true;
+  } catch(e){}
+
+  roomCountEl.textContent = '1 / 2,000';
+  if(anyChannel){
+    addSystem('demo mode — open this URL in another tab to test', true);
+  } else {
+    addSystem('? no transport available in this browser', true);
+    setStatus('', 'offline');
+    connected = false;
+    usingDemo = false;
+  }
+}
+
+function sendMessage(){
+  commitLetter();
+  var text = textBuf.trim();
+  if(!text) return;
+
+  var code = text.toUpperCase().split('').map(function(ch){
+    return ch === ' ' ? '/' : (MORSE[ch] !== undefined ? MORSE[ch] : '?');
+  }).join(' ');
+
+  if(connected === true && socket && socket.readyState === 1){
+    socket.send(JSON.stringify({ t:'msg', m:code, text:text }));
+    addMessage({ name:callSign, text:text, code:code, me:true });
+  } else if(connected === 'demo'){
+    addMessage({ name:callSign, text:text, code:code, me:true });
+    var payload = { type:'msg', n:callSign, text:text, m:code, _id: Date.now() + '-' + Math.random() };
+    if(demoCh){ try { demoCh.postMessage(payload); } catch(e){} }
+    try { localStorage.setItem('tonal-msg-' + freq, JSON.stringify(payload)); } catch(e){}
+  } else {
+    toast('Tune in first');
+    return;
+  }
+  clearComposer();
+}
+
+function tuneIn(){
+  freq = clampFreq(freqEl.value);
+  freqEl.value = freq;
+  sliderEl.value = freq;
+  updateInvite();
+  applyURL(freq);
+  connect();
+}
+
+document.querySelectorAll('[data-key]').forEach(function(btn){
+  btn.addEventListener('click', function(ev){
+    ev.preventDefault();
+    keyPress(btn.dataset.key);
+  });
+});
+
+$('spaceBtn').addEventListener('click', function(ev){
+  ev.preventDefault();
+  commitLetter();
+  if(textBuf && !textBuf.endsWith(' ')) textBuf += ' ';
+  renderPreview();
+});
+
+$('clearBtn').addEventListener('click', clearComposer);
+sendBtn.addEventListener('click', sendMessage);
+
+freqEl.addEventListener('input', function(){
+  sliderEl.value = clampFreq(freqEl.value);
+  updateInvite();
+});
+freqEl.addEventListener('change', function(){
+  freqEl.value = clampFreq(freqEl.value);
+  sliderEl.value = freqEl.value;
+  updateInvite();
+});
+sliderEl.addEventListener('input', function(){
+  freqEl.value = sliderEl.value;
+  updateInvite();
+});
+$('plus').addEventListener('click', function(){
+  freqEl.value = clampFreq(+freqEl.value + 1);
+  sliderEl.value = freqEl.value;
+  updateInvite();
+});
+$('minus').addEventListener('click', function(){
+  freqEl.value = clampFreq(+freqEl.value - 1);
+  sliderEl.value = freqEl.value;
+  updateInvite();
+});
+
+tuneBtn.addEventListener('click', function(){
+  var target = clampFreq(freqEl.value);
+  if(connected && freq === target){
+    tuneBtn.classList.remove('connected');
+    disconnect();
+    setStatus('', 'offline');
+    addSystem('disconnected');
+  } else {
+    tuneBtn.classList.add('connected');
+    tuneIn();
+  }
+});
+
+$('openChart').addEventListener('click', openSheet);
+$('sheetClose').addEventListener('click', closeSheet);
+backdrop.addEventListener('click', closeSheet);
+
+document.querySelectorAll('.tab').forEach(function(t){
+  t.addEventListener('click', function(){
+    document.querySelectorAll('.tab').forEach(function(x){ x.classList.remove('active'); });
+    t.classList.add('active');
+    activeTab = t.dataset.tab;
+    renderChart();
+  });
+});
+chartModeBtn.addEventListener('click', function(){
+  chartMode = chartMode === 'insert' ? 'play' : 'insert';
+  chartModeBtn.textContent = chartMode === 'insert' ? 'INSERT' : 'PLAY';
+  chartModeBtn.classList.toggle('play', chartMode === 'play');
+  toast(chartMode === 'insert' ? 'Tap a cell to insert' : 'Tap a cell to hear it');
+});
+
+$('copyBtn').addEventListener('click', function(){
+  var link = inviteLinkEl.textContent;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(link).then(function(){ toast('Link copied'); },
+      function(){ toast(link); });
+  } else { toast(link); }
+});
+$('shareBtn').addEventListener('click', function(){
+  var link = inviteLinkEl.textContent;
+  if(navigator.share){
+    navigator.share({ title:'TONAL · freq ' + freq, url:link }).catch(function(){});
+  } else { toast('Share not supported'); }
+});
+
+document.addEventListener('keydown', function(e){
+  if(e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if(e.key === 'Escape'){ closeSheet(); return; }
+  if(e.key === '.'){ e.preventDefault(); keyPress('.'); }
+  else if(e.key === '-'){ e.preventDefault(); keyPress('-'); }
+  else if(e.key === ' '){ e.preventDefault(); commitLetter(); if(textBuf && !textBuf.endsWith(' ')) textBuf+=' '; renderPreview(); }
+  else if(e.key === 'Backspace'){ e.preventDefault(); morseBuf = morseBuf.slice(0,-1); renderPreview(); }
+  else if(e.key === 'Enter'){ e.preventDefault(); sendMessage(); }
+});
+
+(function boot(){
+  try {
+    var urlFreq = freqFromURL();
+    if(urlFreq) freq = clampFreq(urlFreq);
+    freqEl.value = freq;
+    sliderEl.value = freq;
+    updateInvite();
+
+    renderPreview();
+    renderChart();
+    setStatus('', 'offline');
+    addSystem('TONAL ready · pick a frequency 1–20,000 and hit TUNE IN');
+
+    if(urlFreq){
+      tuneBtn.classList.add('connected');
+      tuneIn();
+    }
+  } catch(err){
+    var el = document.getElementById('err');
+    el.style.display = 'block';
+    el.textContent = 'BOOT ERROR: ' + (err.message || err);
+  }
+})();
+</script>
+</body>
+</html>
